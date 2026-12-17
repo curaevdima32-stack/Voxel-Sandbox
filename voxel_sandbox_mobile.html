@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Voxel Sandbox Mobile</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #1a1e24;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #fff;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  #crosshair {
+    position: fixed;
+    top: 46%;
+    left: 50%;
+    width: 20px;
+    height: 20px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 10;
+  }
+  #crosshair::before, #crosshair::after {
+    content: "";
+    position: absolute;
+    background: rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
+  }
+  #crosshair::before { top: 9px; left: 0; width: 20px; height: 2px; }
+  #crosshair::after { left: 9px; top: 0; width: 2px; height: 20px; }
+
+  /* Top bar */
+  #topBar {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    z-index: 20;
+    pointer-events: none;
+  }
+  #stats {
+    background: rgba(15, 20, 28, 0.72);
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    border: 1px solid rgba(255,255,255,0.12);
+    backdrop-filter: blur(4px);
+    pointer-events: auto;
+  }
+  #topButtons {
+    display: flex;
+    gap: 6px;
+    pointer-events: auto;
+  }
+  .top-btn {
+    background: rgba(20, 28, 40, 0.82);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.22);
+    padding: 7px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+  }
+  .top-btn:active {
+    background: rgba(60, 80, 110, 0.95);
+    transform: scale(0.96);
+  }
+
+  /* Hotbar */
+  #hud {
+    position: fixed;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 5px;
+    background: rgba(15, 20, 28, 0.78);
+    padding: 6px 8px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.16);
+    backdrop-filter: blur(6px);
+    z-index: 20;
+    max-width: 96vw;
+    overflow-x: auto;
+  }
+  .slot {
+    width: 38px;
+    height: 42px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    border: 2px solid rgba(255,255,255,0.2);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255,255,255,0.06);
+    transition: transform 0.1s, border-color 0.1s;
+  }
+  .slot.active {
+    border-color: #ffd166;
+    transform: translateY(-3px);
+    background: rgba(255, 209, 102, 0.22);
+  }
+  .slot-preview {
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,0.25);
+  }
+  .slot-name {
+    font-size: 8px;
+    margin-top: 2px;
+    opacity: 0.9;
+  }
+
+  /* Virtual Joystick */
+  #joyZone {
+    position: fixed;
+    bottom: 68px;
+    left: max(16px, env(safe-area-inset-left));
+    width: 124px;
+    height: 124px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.10);
+    border: 2px solid rgba(255, 255, 255, 0.24);
+    z-index: 18;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #joyKnob {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.45);
+    border: 2px solid rgba(255, 255, 255, 0.75);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+    transform: translate(0px, 0px);
+    pointer-events: none;
+  }
+
+  /* Right Action Controls */
+  #actionPad {
+    position: fixed;
+    bottom: 68px;
+    right: max(16px, env(safe-area-inset-right));
+    display: grid;
+    grid-template-columns: 58px 58px;
+    grid-template-rows: 58px 58px;
+    gap: 10px;
+    z-index: 18;
+  }
+  .act-btn {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.28);
+    background: rgba(20, 28, 40, 0.65);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+    box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+  }
+  .act-btn:active, .act-btn.pressed {
+    transform: scale(0.92);
+    background: rgba(255, 255, 255, 0.28);
+  }
+  #btnBreak { background: rgba(230, 57, 70, 0.55); border-color: rgba(255, 130, 140, 0.55); }
+  #btnPlace { background: rgba(6, 214, 160, 0.55); border-color: rgba(130, 255, 220, 0.55); }
+  #btnJump  { background: rgba(255, 209, 102, 0.45); border-color: rgba(255, 225, 150, 0.55); }
+  #btnDown  { background: rgba(100, 140, 200, 0.45); display: none; }
+
+  #toast {
+    position: fixed;
+    top: 54px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(6, 214, 160, 0.92);
+    color: #0b1320;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity 0.25s;
+    pointer-events: none;
+    z-index: 30;
+  }
+
+  #startBanner {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 14, 20, 0.82);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 40;
+    text-align: center;
+    padding: 24px;
+    backdrop-filter: blur(5px);
+  }
+  #startBanner h1 { font-size: 26px; color: #ffd166; margin-bottom: 10px; }
+  #startBanner p { font-size: 14px; line-height: 1.5; color: #d6deeb; max-width: 340px; margin-bottom: 20px; }
+  #playBtn {
+    background: #06d6a0;
+    color: #0b1320;
+    border: none;
+    border-radius: 12px;
+    padding: 13px 30px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div id="startBanner">
+  <h1>Voxel Sandbox Mobile</h1>
+  <p>
+    • <b>Левый джойстик</b> — ходьба<br>
+    • <b>Свайп по экрану</b> — обзор камерой<br>
+    • <b>Сломать / Ставить</b> — редактирование блоков<br>
+    • <b>Прыжок / Полёт</b> — перемещение по высоте
+  </p>
+  <button id="playBtn">Начать игру</button>
+</div>
+
+<div id="crosshair"></div>
+
+<div id="topBar">
+  <div id="stats">Блоков: 0</div>
+  <div id="topButtons">
+    <button class="top-btn" id="flyBtn">Полёт: ВЫКЛ</button>
+    <button class="top-btn" id="saveBtn">Сохр.</button>
+    <button class="top-btn" id="loadBtn">Загр.</button>
+    <button class="top-btn" id="resetBtn">Сброс</button>
+  </div>
+</div>
+
+<div id="toast">Сохранено!</div>
+
+<div id="joyZone">
+  <div id="joyKnob"></div>
+</div>
+
+<div id="actionPad">
+  <button class="act-btn" id="btnBreak">Сломать</button>
+  <button class="act-btn" id="btnPlace">Ставить</button>
+  <button class="act-btn" id="btnDown">Вниз</button>
+  <button class="act-btn" id="btnJump" style="grid-column: 2;">Прыжок</button>
+</div>
+
+<div id="hud"></div>
+<canvas id="glcanvas"></canvas>
+
+<script>
+(() => {
+  const canvas = document.getElementById('glcanvas');
+  const gl = canvas.getContext('webgl', { antialias: false });
+  if (!gl) {
+    alert('WebGL не поддерживается на этом устройстве.');
+    return;
+  }
+
+  // --- SHADERS ---
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec3 aNorm;
+    attribute vec3 aColor;
+    uniform mat4 uProj;
+    uniform mat4 uView;
+    varying vec3 vColor;
+    varying vec3 vNorm;
+    varying vec3 vPos;
+    void main() {
+      vColor = aColor;
+      vNorm = aNorm;
+      vPos = aPos;
+      gl_Position = uProj * uView * vec4(aPos, 1.0);
+    }
+  `;
+
+  const fsSource = `
+    precision mediump float;
+    varying vec3 vColor;
+    varying vec3 vNorm;
+    varying vec3 vPos;
+    uniform vec3 uSkyColor;
+    uniform vec3 uCamPos;
+    void main() {
+      vec3 lightDir = normalize(vec3(0.55, 0.85, 0.35));
+      float diff = max(dot(normalize(vNorm), lightDir), 0.0);
+      float ambient = 0.46;
+      float sideShade = 1.0;
+      if (abs(vNorm.x) > 0.5) sideShade = 0.88;
+      if (abs(vNorm.z) > 0.5) sideShade = 0.82;
+      if (vNorm.y < -0.5) sideShade = 0.65;
+
+      vec3 f = fract(vPos + 0.0005);
+      vec3 edge = step(vec3(0.955), f) + step(f, vec3(0.045));
+      float border = clamp(max(max(edge.x * edge.y, edge.y * edge.z), edge.x * edge.z), 0.0, 1.0);
+
+      vec3 lit = vColor * sideShade * (ambient + diff * 0.64);
+      lit = mix(lit, lit * 0.86, border * 0.42);
+
+      float dist = distance(vPos, uCamPos);
+      float fog = clamp((dist - 24.0) / 30.0, 0.0, 1.0);
+      vec3 finalCol = mix(lit, uSkyColor, fog);
+      gl_FragColor = vec4(finalCol, 1.0);
+    }
+  `;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  const aNorm = gl.getAttribLocation(prog, 'aNorm');
+  const aColor = gl.getAttribLocation(prog, 'aColor');
+  const uProj = gl.getUniformLocation(prog, 'uProj');
+  const uView = gl.getUniformLocation(prog, 'uView');
+  const uSkyColor = gl.getUniformLocation(prog, 'uSkyColor');
+  const uCamPos = gl.getUniformLocation(prog, 'uCamPos');
+
+  // --- BLOCK TYPES ---
+  const BLOCKS = [
+    { id: 1, name: 'Трава',  top: [0.34, 0.72, 0.28], side: [0.47, 0.34, 0.22], css: '#57b847' },
+    { id: 2, name: 'Земля',  top: [0.48, 0.34, 0.21], side: [0.45, 0.31, 0.19], css: '#7a5736' },
+    { id: 3, name: 'Камень', top: [0.55, 0.57, 0.60], side: [0.50, 0.52, 0.55], css: '#8c9199' },
+    { id: 4, name: 'Дерево', top: [0.64, 0.49, 0.31], side: [0.42, 0.28, 0.15], css: '#6b4726' },
+    { id: 5, name: 'Листва', top: [0.22, 0.56, 0.24], side: [0.20, 0.52, 0.22], css: '#388f3d' },
+    { id: 6, name: 'Песок',  top: [0.89, 0.82, 0.56], side: [0.85, 0.78, 0.52], css: '#e3d18f' },
+    { id: 7, name: 'Кирпич', top: [0.74, 0.30, 0.25], side: [0.70, 0.27, 0.22], css: '#bd4d40' },
+    { id: 8, name: 'Вода',   top: [0.20, 0.55, 0.88], side: [0.18, 0.50, 0.82], css: '#338ce0' }
+  ];
+
+  let selectedBlock = 1;
+
+  const hud = document.getElementById('hud');
+  BLOCKS.forEach(b => {
+    const slot = document.createElement('div');
+    slot.className = 'slot' + (b.id === selectedBlock ? ' active' : '');
+    slot.dataset.id = b.id;
+    slot.innerHTML = `
+      <div class="slot-preview" style="background:${b.css}"></div>
+      <span class="slot-name">${b.name}</span>
+    `;
+    slot.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      selectBlock(b.id);
+    });
+    hud.appendChild(slot);
+  });
+
+  function selectBlock(id) {
+    selectedBlock = id;
+    document.querySelectorAll('.slot').forEach(el => {
+      el.classList.toggle('active', Number(el.dataset.id) === id);
+    });
+  }
+
+  // --- WORLD ---
+  const WORLD_SIZE = 28;
+  const WORLD_HEIGHT = 22;
+  const world = new Map();
+  const key = (x, y, z) => `${x},${y},${z}`;
+
+  function setBlock(x, y, z, id, rebuild = true) {
+    if (x < -WORLD_SIZE || x > WORLD_SIZE || z < -WORLD_SIZE || z > WORLD_SIZE || y < 0 || y >= WORLD_HEIGHT) return;
+    const k = key(x, y, z);
+    if (id === 0) world.delete(k);
+    else world.set(k, id);
+    if (rebuild) rebuildMesh();
+  }
+
+  function getBlock(x, y, z) {
+    return world.get(key(x, y, z)) || 0;
+  }
+
+  function generateTerrain() {
+    world.clear();
+    for (let x = -14; x <= 14; x++) {
+      for (let z = -14; z <= 14; z++) {
+        const h = Math.max(2, Math.floor(
+          4 + Math.sin(x * 0.24) * 2.0 + Math.cos(z * 0.24) * 2.0 + Math.sin((x + z) * 0.16) * 1.4
+        ));
+        for (let y = 0; y <= h; y++) {
+          let type = 3;
+          if (y === h) type = h <= 2 ? 6 : 1;
+          else if (y >= h - 2) type = h <= 2 ? 6 : 2;
+          setBlock(x, y, z, type, false);
+        }
+        if (h < 3) {
+          for (let wy = h + 1; wy <= 3; wy++) {
+            setBlock(x, wy, z, 8, false);
+          }
+        }
+      }
+    }
+    const trees = [[-5, -4], [6, 5], [-7, 6], [8, -6]];
+    trees.forEach(([tx, tz]) => {
+      let groundY = 0;
+      for (let y = WORLD_HEIGHT - 1; y >= 0; y--) {
+        if (getBlock(tx, y, tz) === 1) { groundY = y; break; }
+      }
+      if (groundY > 0) {
+        for (let ty = 1; ty <= 4; ty++) setBlock(tx, groundY + ty, tz, 4, false);
+        for (let lx = -2; lx <= 2; lx++) {
+          for (let lz = -2; lz <= 2; lz++) {
+            for (let ly = 3; ly <= 5; ly++) {
+              if (Math.abs(lx) + Math.abs(lz) + (ly === 5 ? 1 : 0) <= 3) {
+                if (getBlock(tx + lx, groundY + ly, tz + lz) === 0) {
+                  setBlock(tx + lx, groundY + ly, tz + lz, 5, false);
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+    rebuildMesh();
+  }
+
+  // --- MESH BUILDER ---
+  const FACES = [
+    { dir: [ 1, 0, 0], corners: [[1,0,0],[1,1,0],[1,1,1],[1,0,1]], isTop: false },
+    { dir: [-1, 0, 0], corners: [[0,0,1],[0,1,1],[0,1,0],[0,0,0]], isTop: false },
+    { dir: [ 0, 1, 0], corners: [[0,1,1],[1,1,1],[1,1,0],[0,1,0]], isTop: true  },
+    { dir: [ 0,-1, 0], corners: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]], isTop: false },
+    { dir: [ 0, 0, 1], corners: [[1,0,1],[1,1,1],[0,1,1],[0,0,1]], isTop: false },
+    { dir: [ 0, 0,-1], corners: [[0,0,0],[0,1,0],[1,1,0],[1,0,0]], isTop: false }
+  ];
+
+  let vertexBuffer = gl.createBuffer();
+  let vertexCount = 0;
+
+  function rebuildMesh() {
+    const verts = [];
+    world.forEach((id, k) => {
+      const [x, y, z] = k.split(',').map(Number);
+      const def = BLOCKS[id - 1];
+      if (!def) return;
+      for (let f = 0; f < 6; f++) {
+        const face = FACES[f];
+        const nx = x + face.dir[0];
+        const ny = y + face.dir[1];
+        const nz = z + face.dir[2];
+        const neighbor = getBlock(nx, ny, nz);
+        if (neighbor === 0 || (neighbor === 8 && id !== 8)) {
+          const col = face.isTop ? def.top : def.side;
+          const hash = ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 15;
+          const shade = 0.96 + (hash / 15) * 0.08;
+          const r = col[0] * shade, g = col[1] * shade, b = col[2] * shade;
+
+          const c = face.corners;
+          const idx = [0, 1, 2, 0, 2, 3];
+          for (let i = 0; i < 6; i++) {
+            const p = c[idx[i]];
+            verts.push(
+              x + p[0], y + p[1], z + p[2],
+              face.dir[0], face.dir[1], face.dir[2],
+              r, g, b
+            );
+          }
+        }
+      }
+    });
+
+    const data = new Float32Array(verts);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    vertexCount = data.length / 9;
+    document.getElementById('stats').textContent = `Блоков: ${world.size}`;
+  }
+
+  // --- PLAYER & PHYSICS ---
+  const player = {
+    x: 0.5, y: 10.0, z: 6.5,
+    vy: 0,
+    yaw: Math.PI, pitch: -0.22,
+    fly: false,
+    onGround: false
+  };
+
+  function collides(px, py, pz) {
+    const r = 0.28;
+    const h = 1.65;
+    const minX = Math.floor(px - r), maxX = Math.floor(px + r);
+    const minY = Math.floor(py),     maxY = Math.floor(py + h);
+    const minZ = Math.floor(pz - r), maxZ = Math.floor(pz + r);
+    for (let x = minX; x <= maxX; x++) {
+      for (let y = minY; y <= maxY; y++) {
+        for (let z = minZ; z <= maxZ; z++) {
+          const b = getBlock(x, y, z);
+          if (b !== 0 && b !== 8) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function raycast(maxDist = 6.5) {
+    const eyeX = player.x;
+    const eyeY = player.y + 1.5;
+    const eyeZ = player.z;
+
+    const dx = Math.sin(player.yaw) * Math.cos(player.pitch);
+    const dy = Math.sin(player.pitch);
+    const dz = Math.cos(player.yaw) * Math.cos(player.pitch);
+
+    let x = Math.floor(eyeX);
+    let y = Math.floor(eyeY);
+    let z = Math.floor(eyeZ);
+
+    const stepX = dx > 0 ? 1 : -1;
+    const stepY = dy > 0 ? 1 : -1;
+    const stepZ = dz > 0 ? 1 : -1;
+
+    const tDeltaX = dx !== 0 ? Math.abs(1 / dx) : 1e9;
+    const tDeltaY = dy !== 0 ? Math.abs(1 / dy) : 1e9;
+    const tDeltaZ = dz !== 0 ? Math.abs(1 / dz) : 1e9;
+
+    let tMaxX = dx > 0 ? (x + 1 - eyeX) * tDeltaX : (eyeX - x) * tDeltaX;
+    let tMaxY = dy > 0 ? (y + 1 - eyeY) * tDeltaY : (eyeY - y) * tDeltaY;
+    let tMaxZ = dz > 0 ? (z + 1 - eyeZ) * tDeltaZ : (eyeZ - z) * tDeltaZ;
+
+    let nx = 0, ny = 0, nz = 0;
+    let dist = 0;
+
+    while (dist <= maxDist) {
+      const b = getBlock(x, y, z);
+      if (b !== 0) {
+        return { x, y, z, nx, ny, nz };
+      }
+      if (tMaxX < tMaxY) {
+        if (tMaxX < tMaxZ) {
+          dist = tMaxX; x += stepX; tMaxX += tDeltaX;
+          nx = -stepX; ny = 0; nz = 0;
+        } else {
+          dist = tMaxZ; z += stepZ; tMaxZ += tDeltaZ;
+          nx = 0; ny = 0; nz = -stepZ;
+        }
+      } else {
+        if (tMaxY < tMaxZ) {
+          dist = tMaxY; y += stepY; tMaxY += tDeltaY;
+          nx = 0; ny = -stepY; nz = 0;
+        } else {
+          dist = tMaxZ; z += stepZ; tMaxZ += tDeltaZ;
+          nx = 0; ny = 0; nz = -stepZ;
+        }
+      }
+    }
+    return null;
+  }
+
+  // --- TOUCH JOYSTICK ---
+  const joyZone = document.getElementById('joyZone');
+  const joyKnob = document.getElementById('joyKnob');
+  let joyId = null;
+  let joyVec = { x: 0, y: 0 };
+  const maxJoyRadius = 42;
+
+  function updateJoystick(clientX, clientY) {
+    const rect = joyZone.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxJoyRadius) {
+      dx = (dx / dist) * maxJoyRadius;
+      dy = (dy / dist) * maxJoyRadius;
+    }
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    joyVec.x = dx / maxJoyRadius;
+    joyVec.y = dy / maxJoyRadius;
+  }
+
+  joyZone.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    joyId = e.pointerId;
+    joyZone.setPointerCapture(e.pointerId);
+    updateJoystick(e.clientX, e.clientY);
+  });
+
+  joyZone.addEventListener('pointermove', e => {
+    if (e.pointerId !== joyId) return;
+    updateJoystick(e.clientX, e.clientY);
+  });
+
+  function resetJoystick(e) {
+    if (e.pointerId !== joyId) return;
+    joyId = null;
+    joyVec.x = 0;
+    joyVec.y = 0;
+    joyKnob.style.transform = 'translate(0px, 0px)';
+  }
+  joyZone.addEventListener('pointerup', resetJoystick);
+  joyZone.addEventListener('pointercancel', resetJoystick);
+
+  // --- TOUCH CAMERA LOOK ---
+  let lookId = null;
+  let lastLookX = 0, lastLookY = 0;
+
+  canvas.addEventListener('pointerdown', e => {
+    if (lookId !== null) return;
+    lookId = e.pointerId;
+    lastLookX = e.clientX;
+    lastLookY = e.clientY;
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerId !== lookId) return;
+    const dx = e.clientX - lastLookX;
+    const dy = e.clientY - lastLookY;
+    lastLookX = e.clientX;
+    lastLookY = e.clientY;
+    player.yaw -= dx * 0.0055;
+    player.pitch -= dy * 0.0055;
+    const limit = Math.PI / 2 - 0.03;
+    player.pitch = Math.max(-limit, Math.min(limit, player.pitch));
+  });
+
+  function endLook(e) {
+    if (e.pointerId === lookId) lookId = null;
+  }
+  canvas.addEventListener('pointerup', endLook);
+  canvas.addEventListener('pointercancel', endLook);
+
+  // --- ACTION BUTTONS ---
+  let holdJump = false;
+  let holdDown = false;
+
+  const btnBreak = document.getElementById('btnBreak');
+  const btnPlace = document.getElementById('btnPlace');
+  const btnJump  = document.getElementById('btnJump');
+  const btnDown  = document.getElementById('btnDown');
+
+  btnBreak.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    const hit = raycast();
+    if (hit) setBlock(hit.x, hit.y, hit.z, 0, true);
+  });
+
+  btnPlace.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    const hit = raycast();
+    if (!hit) return;
+    const px = hit.x + hit.nx;
+    const py = hit.y + hit.ny;
+    const pz = hit.z + hit.nz;
+    const inPlayer =
+      Math.abs(px + 0.5 - player.x) < 0.72 &&
+      Math.abs(pz + 0.5 - player.z) < 0.72 &&
+      py >= Math.floor(player.y) && py <= Math.floor(player.y + 1.65);
+    if (!inPlayer) setBlock(px, py, pz, selectedBlock, true);
+  });
+
+  btnJump.addEventListener('pointerdown', e => { e.stopPropagation(); holdJump = true; });
+  btnJump.addEventListener('pointerup',   e => { e.stopPropagation(); holdJump = false; });
+  btnJump.addEventListener('pointercancel', () => { holdJump = false; });
+
+  btnDown.addEventListener('pointerdown', e => { e.stopPropagation(); holdDown = true; });
+  btnDown.addEventListener('pointerup',   e => { e.stopPropagation(); holdDown = false; });
+  btnDown.addEventListener('pointercancel', () => { holdDown = false; });
+
+  // --- TOP MENU & START ---
+  document.getElementById('playBtn').addEventListener('click', () => {
+    document.getElementById('startBanner').style.display = 'none';
+  });
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.opacity = '1';
+    setTimeout(() => { t.style.opacity = '0'; }, 1500);
+  }
+
+  document.getElementById('flyBtn').addEventListener('click', () => {
+    player.fly = !player.fly;
+    player.vy = 0;
+    document.getElementById('flyBtn').textContent = `Полёт: ${player.fly ? 'ВКЛ' : 'ВЫКЛ'}`;
+    btnJump.textContent = player.fly ? 'Вверх' : 'Прыжок';
+    btnDown.style.display = player.fly ? 'flex' : 'none';
+  });
+
+  document.getElementById('saveBtn').addEventListener('click', () => {
+    localStorage.setItem('voxel_mobile_save', JSON.stringify(Array.from(world.entries())));
+    showToast('Мир сохранён!');
+  });
+
+  document.getElementById('loadBtn').addEventListener('click', () => {
+    const raw = localStorage.getItem('voxel_mobile_save');
+    if (!raw) { showToast('Нет сохранений'); return; }
+    world.clear();
+    JSON.parse(raw).forEach(([k, v]) => world.set(k, v));
+    rebuildMesh();
+    showToast('Мир загружен!');
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    generateTerrain();
+    player.x = 0.5; player.y = 11; player.z = 6.5; player.vy = 0;
+    showToast('Новый мир создан');
+  });
+
+  // --- MATRICES ---
+  function perspective(fov, aspect, near, far) {
+    const f = 1.0 / Math.tan(fov / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, (2 * far * near) * nf, 0
+    ]);
+  }
+
+  function lookAt(ex, ey, ez, tx, ty, tz) {
+    let zx = ex - tx, zy = ey - ty, zz = ez - tz;
+    let len = Math.hypot(zx, zy, zz);
+    zx /= len; zy /= len; zz /= len;
+
+    let xx = zz, xy = 0, xz = -zx;
+    len = Math.hypot(xx, xy, xz);
+    xx /= len; xy /= len; xz /= len;
+
+    const yx = zy * xz - zz * xy;
+    const yy = zz * xx - zx * xz;
+    const yz = zx * xy - zy * xx;
+
+    return new Float32Array([
+      xx, yx, zx, 0,
+      xy, yy, zy, 0,
+      xz, yz, zz, 0,
+      -(xx * ex + xy * ey + xz * ez),
+      -(yx * ex + yy * ey + yz * ez),
+      -(zx * ex + zy * ey + zz * ez),
+      1
+    ]);
+  }
+
+  // --- LOOP ---
+  let lastTime = performance.now();
+
+  function step(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    const forwardX = Math.sin(player.yaw);
+    const forwardZ = Math.cos(player.yaw);
+    const rightX = -Math.cos(player.yaw);
+    const rightZ = Math.sin(player.yaw);
+
+    // Joystick Y is negative when pushed up (forward)
+    const forwardInput = -joyVec.y;
+    const rightInput = joyVec.x;
+
+    const moveX = forwardX * forwardInput + rightX * rightInput;
+    const moveZ = forwardZ * forwardInput + rightZ * rightInput;
+
+    const speed = player.fly ? 9.5 : 5.2;
+    const dx = moveX * speed * dt;
+    const dz = moveZ * speed * dt;
+
+    if (!collides(player.x + dx, player.y, player.z)) player.x += dx;
+    if (!collides(player.x, player.y, player.z + dz)) player.z += dz;
+
+    if (player.fly) {
+      let dy = 0;
+      if (holdJump) dy += speed * dt;
+      if (holdDown) dy -= speed * dt;
+      if (!collides(player.x, player.y + dy, player.z)) player.y += dy;
+    } else {
+      if (holdJump && player.onGround) {
+        player.vy = 7.6;
+        player.onGround = false;
+      }
+      player.vy -= 21.0 * dt;
+      const dy = player.vy * dt;
+      if (!collides(player.x, player.y + dy, player.z)) {
+        player.y += dy;
+        player.onGround = false;
+      } else {
+        if (player.vy < 0) player.onGround = true;
+        player.vy = 0;
+      }
+      if (player.y < -15) {
+        player.x = 0.5; player.y = 12; player.z = 6.5; player.vy = 0;
+      }
+    }
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.floor(window.innerWidth * dpr);
+    const h = Math.floor(window.innerHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+
+    const sky = [0.53, 0.76, 0.96];
+    gl.clearColor(sky[0], sky[1], sky[2], 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+
+    const eyeX = player.x;
+    const eyeY = player.y + 1.5;
+    const eyeZ = player.z;
+    const lookX = eyeX + Math.sin(player.yaw) * Math.cos(player.pitch);
+    const lookY = eyeY + Math.sin(player.pitch);
+    const lookZ = eyeZ + Math.cos(player.yaw) * Math.cos(player.pitch);
+
+    const proj = perspective(Math.PI / 2.5, w / h, 0.1, 90.0);
+    const view = lookAt(eyeX, eyeY, eyeZ, lookX, lookY, lookZ);
+
+    gl.uniformMatrix4fv(uProj, false, proj);
+    gl.uniformMatrix4fv(uView, false, view);
+    gl.uniform3fv(uSkyColor, sky);
+    gl.uniform3f(uCamPos, eyeX, eyeY, eyeZ);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+    const stride = 9 * 4;
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(aNorm);
+    gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, stride, 3 * 4);
+    gl.enableVertexAttribArray(aColor);
+    gl.vertexAttribPointer(aColor, 3, gl.FLOAT, false, stride, 6 * 4);
+
+    gl.drawArrays(gl.TRIANGLES, 0, vertexCount);
+    requestAnimationFrame(step);
+  }
+
+  generateTerrain();
+  requestAnimationFrame(step);
+})();
+</script>
+</body>
+</html>
